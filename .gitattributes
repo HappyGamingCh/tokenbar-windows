@@ -1,0 +1,6 @@
+# Normalize line endings in the repo; checkout as LF everywhere so
+# `cargo fmt --check` and prettier agree on Windows and CI.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
