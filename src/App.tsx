@@ -91,6 +91,9 @@ export default function App() {
       void m.offsetWidth;
       m.classList.add("enter");
       m.focus();
+      // Longer than the slowest entrance animation (last chart column: 116ms
+      // stagger + 250ms), so nothing is cut off mid-way.
+      setTimeout(() => m.classList.remove("enter"), 600);
     });
     return () => {
       p.then((off) => off());
@@ -111,7 +114,6 @@ export default function App() {
         ref={mainRef}
         tabIndex={-1}
         onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
-        onAnimationEnd={(e) => e.currentTarget.classList.remove("enter")}
       >
         <header className={`header ${scrolled ? "scrolled" : ""}`}>
           {view === "settings" ? (

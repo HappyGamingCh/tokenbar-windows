@@ -302,20 +302,13 @@ main.enter {
   margin-bottom: 0;
   background: var(--plane);
   flex-shrink: 0;
+  /* A plain border, not an opacity-animated overlay: WebView2 painted stale
+     tiles (chart columns) into the 1px composited layer that used to be here. */
+  border-bottom: 1px solid transparent;
+  transition: border-color 120ms linear;
 }
-.header::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 1px;
-  background: var(--divider);
-  opacity: 0;
-  transition: opacity 120ms linear;
-}
-.header.scrolled::after {
-  opacity: 1;
+.header.scrolled {
+  border-bottom-color: var(--divider);
 }
 .mark {
   color: var(--accent);
@@ -784,8 +777,10 @@ main.enter {
   transform-origin: bottom;
   transform-box: fill-box;
 }
+/* `backwards` only: no transform stays on the columns after the rise, so they
+   don't keep their own compositor layers while the popup scrolls. */
 main.enter .chart-col {
-  animation: rise var(--dur-slow) var(--ease-decel-max) both;
+  animation: rise var(--dur-slow) var(--ease-decel-max) backwards;
 }
 @keyframes rise {
   from {
