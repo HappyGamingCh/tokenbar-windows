@@ -17,7 +17,10 @@ export async function installMock(): Promise<void> {
   if (params.get("state")) data.limits.api_state = params.get("state");
   if (params.has("nolimits")) data.limits.limits = null;
 
-  const state = { config: { use_login_token: true, notify: true }, autostart: false };
+  const state = {
+    config: { use_login_token: true, notify: true, pinned: false, position: null as [number, number] | null },
+    autostart: false,
+  };
   const handlers: Record<string, Handler> = {
     get_summary: ({ range }) => data.summary[range as string],
     get_status: () => data.status,
@@ -27,6 +30,9 @@ export async function installMock(): Promise<void> {
     set_config: ({ config }) => void (state.config = config as typeof state.config),
     get_autostart: () => state.autostart,
     set_autostart: ({ enabled }) => void (state.autostart = enabled as boolean),
+    set_pinned: ({ pinned }) => void (state.config.pinned = pinned as boolean),
+    "plugin:window|start_dragging": () => undefined,
+    "plugin:window|hide": () => undefined,
     "plugin:event|listen": () => 0,
     "plugin:event|unlisten": () => undefined,
   };

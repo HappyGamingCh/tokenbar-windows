@@ -49,7 +49,18 @@ export const Gear = ({ size = 16, className }: P) => (
   </svg>
 );
 
-export const Back = ({ size = 16, className }: P) => (
+/** Push pin; `filled` when the popup is pinned. */
+export const Pin = ({ size = 16, className, filled }: P & { filled?: boolean }) => (
+  <svg {...base(size, className)}>
+    <path
+      d="M9.9 1.9 14.1 6.1 12.4 6.8 10.1 9.1 10.4 11.9 9.2 13.1 2.9 6.8 4.1 5.6 6.9 5.9 9.2 3.6Z"
+      fill={filled ? "currentColor" : "none"}
+    />
+    <path d="M6 10 2.2 13.8" />
+  </svg>
+);
+
+export const Back =({ size = 16, className }: P) => (
   <svg {...base(size, className)}>
     <path d="M9.5 3.5 5 8l4.5 4.5" />
   </svg>

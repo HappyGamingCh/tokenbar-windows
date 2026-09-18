@@ -12,6 +12,11 @@ pub struct Config {
     pub use_login_token: bool,
     /// Windows toasts when a rate-limit window reaches 80% and 95%.
     pub notify: bool,
+    /// Pinned: the popup stays open (no hide on focus loss) at `position`,
+    /// and opens on launch.
+    pub pinned: bool,
+    /// Top-left corner of the pinned popup, in physical screen pixels.
+    pub position: Option<(i32, i32)>,
 }
 
 impl Default for Config {
@@ -19,6 +24,8 @@ impl Default for Config {
         Self {
             use_login_token: true,
             notify: true,
+            pinned: false,
+            position: None,
         }
     }
 }

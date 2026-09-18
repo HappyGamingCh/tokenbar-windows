@@ -360,6 +360,15 @@ main.enter {
   background: var(--subtle-pressed);
   color: var(--ink-3);
 }
+.pin-btn.pinned {
+  color: var(--accent);
+}
+.pin-btn.pinned:hover {
+  color: var(--accent-hover);
+}
+.push-right {
+  margin-left: auto;
+}
 .icon-btn.spinning svg {
   animation: spin 500ms var(--ease-decel-max);
 }

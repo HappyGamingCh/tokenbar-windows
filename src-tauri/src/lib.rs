@@ -59,6 +59,8 @@ struct Shared {
     api_requested: bool,
     /// Set by the Refresh button to rescan the logs now.
     rescan_requested: bool,
+    /// The pinned position changed and should be written to disk.
+    config_dirty: bool,
     /// Merged view the UI reads.
     limits: LimitsView,
     today: usage::Totals,
@@ -74,6 +76,7 @@ impl Default for Shared {
             api_error: None,
             api_requested: false,
             rescan_requested: false,
+            config_dirty: false,
             limits: LimitsView {
                 limits: None,
                 api_state: "pending",
@@ -124,15 +127,39 @@ fn get_config(state: State<AppState>) -> Config {
     state.shared.lock().unwrap().config.clone()
 }
 
+/// Settings-page options only; pin state and position are owned by
+/// `set_pinned` and window moves, so a stale settings view can't reset them.
 #[tauri::command]
 fn set_config(config: Config, app: AppHandle, state: State<AppState>) -> Result<(), String> {
     // Apply in memory first: turning credential use off must take effect
     // even if the settings file cannot be written.
-    {
+    let merged = {
         let mut shared = state.shared.lock().unwrap();
-        shared.config = config.clone();
+        shared.config.use_login_token = config.use_login_token;
+        shared.config.notify = config.notify;
         shared.api_requested = true;
-    }
+        shared.config.clone()
+    };
+    config::save(&app, &merged).map_err(|e| format!("Couldn't save settings: {e}"))
+}
+
+/// Pins or unpins the popup. Pinning remembers where the window is now.
+#[tauri::command]
+fn set_pinned(pinned: bool, app: AppHandle, state: State<AppState>) -> Result<(), String> {
+    let position = app
+        .get_webview_window("main")
+        .and_then(|w| w.outer_position().ok())
+        .map(|p| (p.x, p.y));
+    let config = {
+        let mut shared = state.shared.lock().unwrap();
+        shared.config.pinned = pinned;
+        if pinned && position.is_some() {
+            shared.config.position = position;
+        }
+        shared.config_dirty = false;
+        shared.config.clone()
+    };
+    let _ = app.emit("pin-changed", pinned);
     config::save(&app, &config).map_err(|e| format!("Couldn't save settings: {e}"))
 }
 
@@ -212,9 +239,11 @@ fn hide_popup(window: &tauri::Window) {
     *window.state::<AppState>().last_hidden.lock().unwrap() = Some(Instant::now());
 }
 
-/// Shows the popup at the bottom-right of the work area of the monitor
-/// under `at` (the tray click), or the primary monitor. The height is
-/// clamped to the work area so the header is always reachable.
+/// Shows the popup. Unpinned: at the bottom-right of the work area of the
+/// monitor under `at` (the tray click), or the primary monitor. Pinned: at
+/// the saved position, pulled back inside a monitor if that monitor is gone
+/// or the resolution changed. The height is clamped to the work area so the
+/// header is always reachable.
 fn toggle_popup(app: &AppHandle, at: Option<PhysicalPosition<f64>>) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -229,21 +258,35 @@ fn toggle_popup(app: &AppHandle, at: Option<PhysicalPosition<f64>>) {
             return;
         }
     }
-    let monitor = at
-        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
+    let pinned_at = {
+        let s = state.shared.lock().unwrap();
+        s.config.position.filter(|_| s.config.pinned)
+    };
+    let monitor = pinned_at
+        .and_then(|(x, y)| app.monitor_from_point(x as f64, y as f64).ok().flatten())
+        .or_else(|| at.and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten()))
         .or_else(|| app.primary_monitor().ok().flatten());
     if let Some(monitor) = monitor {
         let scale = monitor.scale_factor();
         let area = monitor.work_area();
+        let (left, top) = (area.position.x, area.position.y);
+        let (right, bottom) = (left + area.size.width as i32, top + area.size.height as i32);
         let margin = (POPUP_MARGIN * scale).round() as i32;
         let width = (POPUP_WIDTH * scale).round() as u32;
         let full = (660.0 * scale).round() as i32;
         let min = (POPUP_MIN_HEIGHT * scale).round() as i32;
         let height = full.min(area.size.height as i32 - 2 * margin).max(min) as u32;
         let _ = window.set_size(PhysicalSize::new(width, height));
-        let x = area.position.x + area.size.width as i32 - width as i32 - margin;
-        let y = (area.position.y + area.size.height as i32 - height as i32 - margin)
-            .max(area.position.y + margin);
+        let (x, y) = match pinned_at {
+            Some((x, y)) => (
+                x.clamp(left, (right - width as i32).max(left)),
+                y.clamp(top, (bottom - height as i32).max(top)),
+            ),
+            None => (
+                right - width as i32 - margin,
+                (bottom - height as i32 - margin).max(top + margin),
+            ),
+        };
         let _ = window.set_position(PhysicalPosition::new(x, y));
     }
     state.shared.lock().unwrap().api_requested = true;
@@ -420,6 +463,16 @@ fn background(app: AppHandle, scanner: Arc<Mutex<Scanner>>, shared: Arc<Mutex<Sh
             shared.lock().unwrap().today = today;
         }
 
+        // Persist a dragged pinned position (moves arrive many times a second
+        // while dragging; writing once per tick is enough).
+        let dirty_config = {
+            let mut s = shared.lock().unwrap();
+            std::mem::take(&mut s.config_dirty).then(|| s.config.clone())
+        };
+        if let Some(c) = dirty_config {
+            let _ = config::save(&app, &c);
+        }
+
         let (config, api, api_state, api_checked, api_error, today) = {
             let s = shared.lock().unwrap();
             (
@@ -510,7 +563,8 @@ pub fn run() {
             get_config,
             set_config,
             get_autostart,
-            set_autostart
+            set_autostart,
+            set_pinned
         ])
         .setup(move |app| {
             shared.lock().unwrap().config = config::load(app.handle());
@@ -574,17 +628,29 @@ pub fn run() {
             std::thread::spawn(move || api_loop(shared_api));
             std::thread::spawn(move || background(handle, scanner, shared_bg));
 
-            // Dev convenience: open the popup on launch.
-            #[cfg(debug_assertions)]
-            toggle_popup(app.handle(), None);
+            // A pinned popup is always on screen, so it opens on launch too
+            // (and in dev builds, always).
+            let pinned = shared.lock().unwrap().config.pinned;
+            if pinned || cfg!(debug_assertions) {
+                toggle_popup(app.handle(), None);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
             if window.label() != "main" {
                 return;
             }
+            let state = window.state::<AppState>();
+            let pinned = || state.shared.lock().unwrap().config.pinned;
             match event {
-                WindowEvent::Focused(false) => hide_popup(window),
+                WindowEvent::Focused(false) if !pinned() => hide_popup(window),
+                WindowEvent::Moved(p) if pinned() && window.is_visible().unwrap_or(false) => {
+                    let mut s = state.shared.lock().unwrap();
+                    if s.config.position != Some((p.x, p.y)) {
+                        s.config.position = Some((p.x, p.y));
+                        s.config_dirty = true;
+                    }
+                }
                 // Alt+F4 on the popup hides it; the tray app keeps running.
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();

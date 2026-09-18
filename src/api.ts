@@ -56,7 +56,12 @@ export type Status = {
   session: Session | null;
 };
 
-export type Config = { use_login_token: boolean; notify: boolean };
+export type Config = {
+  use_login_token: boolean;
+  notify: boolean;
+  pinned: boolean;
+  position: [number, number] | null;
+};
 
 export const api = {
   summary: (range: Range) => invoke<Summary>("get_summary", { range }),
@@ -65,6 +70,7 @@ export const api = {
   refreshLimits: () => invoke<void>("refresh_limits"),
   config: () => invoke<Config>("get_config"),
   setConfig: (config: Config) => invoke<void>("set_config", { config }),
+  setPinned: (pinned: boolean) => invoke<void>("set_pinned", { pinned }),
   autostart: () => invoke<boolean>("get_autostart"),
   setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
 };

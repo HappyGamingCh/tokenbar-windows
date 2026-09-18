@@ -5,7 +5,7 @@ import { api, useClock, useLive, type Config, type LimitsView, type Range } from
 import { Footer, LimitsCard, ModelsCard, NoLogsCard, ProjectsCard, RANGE_LABEL, STALE_MIN, UsageCard } from "./cards";
 import SelectorBar from "./components/SelectorBar";
 import { fmtTimeSec, relTime } from "./format";
-import { Back, Clock, External, Gear, Mark, Refresh, Spinner } from "./icons";
+import { Back, Clock, External, Gear, Mark, Pin, Refresh, Spinner } from "./icons";
 import "./App.css";
 
 const RANGES = (Object.keys(RANGE_LABEL) as Range[]).map((key) => ({ key, label: RANGE_LABEL[key] }));
@@ -50,8 +50,38 @@ export default function App() {
   const [view, setView] = useState<"main" | "settings">("main");
   const [spinning, setSpinning] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [pinned, setPinnedState] = useState(false);
+  const pinnedRef = useRef(false);
+  pinnedRef.current = pinned;
   const mainRef = useRef<HTMLElement>(null);
   const now = useClock(30_000);
+
+  useEffect(() => {
+    api
+      .config()
+      .then((c) => setPinnedState(c.pinned))
+      .catch(() => {});
+    const p = listen<boolean>("pin-changed", (e) => setPinnedState(e.payload));
+    return () => {
+      p.then((off) => off());
+    };
+  }, []);
+
+  const setPinned = (v: boolean) => {
+    setPinnedState(v);
+    api.setPinned(v).catch(() => setPinnedState(!v));
+  };
+
+  // Drag the popup by its header. Moving it pins it, so it stays where
+  // it was put instead of snapping back above the tray on the next open.
+  const onHeaderMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    if (!pinnedRef.current) setPinned(true);
+    getCurrentWindow()
+      .startDragging()
+      .catch(() => {});
+  };
 
   const fetchSummary = useCallback(() => api.summary(range), [range]);
   const summary = useLive(fetchSummary, ["usage-updated", "popup-shown"]);
@@ -69,7 +99,8 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") getCurrentWindow().hide().catch(() => {});
+      // A pinned popup stays up; close it from the tray or unpin it first.
+      if (e.key === "Escape" && !pinnedRef.current) getCurrentWindow().hide().catch(() => {});
     };
     const onMenu = (e: Event) => e.preventDefault();
     window.addEventListener("keydown", onKey);
@@ -115,7 +146,11 @@ export default function App() {
         tabIndex={-1}
         onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
       >
-        <header className={`header ${scrolled ? "scrolled" : ""}`}>
+        <header
+          className={`header ${scrolled ? "scrolled" : ""}`}
+          onMouseDown={onHeaderMouseDown}
+          title={pinned ? "Drag to move" : "Drag to move and pin"}
+        >
           {view === "settings" ? (
             <button className="icon-btn" onClick={() => setView("main")} title="Back" aria-label="Back">
               <Back />
@@ -145,6 +180,15 @@ export default function App() {
               </button>
             </>
           )}
+          <button
+            className={`icon-btn pin-btn ${pinned ? "pinned" : ""} ${view === "settings" ? "push-right" : ""}`}
+            onClick={() => setPinned(!pinned)}
+            title={pinned ? "Unpin (close when clicking elsewhere)" : "Pin (keep open)"}
+            aria-label={pinned ? "Unpin" : "Pin"}
+            aria-pressed={pinned}
+          >
+            <Pin filled={pinned} />
+          </button>
         </header>
 
         {view === "settings" ? (
