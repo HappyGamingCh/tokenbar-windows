@@ -73,10 +73,7 @@ fn portable_file() -> Option<&'static Path> {
 }
 
 fn installed_file(app: &AppHandle) -> Option<PathBuf> {
-    app.path()
-        .app_config_dir()
-        .ok()
-        .map(|d| d.join("config.json"))
+    app.path().app_config_dir().ok().map(|d| d.join("config.json"))
 }
 
 fn path(app: &AppHandle) -> Option<PathBuf> {
