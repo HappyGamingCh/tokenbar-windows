@@ -964,6 +964,50 @@ main.enter .chart-col {
   flex: 1;
   min-width: 0;
 }
+/* A control too wide to sit beside its label goes under it. */
+.setting-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-control);
+  background: var(--track);
+}
+.segmented button {
+  flex: 1;
+  height: 26px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  font: inherit;
+  color: var(--ink-2);
+  transition:
+    background var(--dur-fast) linear,
+    color var(--dur-fast) linear;
+}
+.segmented button:hover {
+  background: var(--subtle);
+  color: var(--ink-1);
+}
+.segmented button:active {
+  opacity: 0.8;
+}
+.segmented button[aria-checked="true"] {
+  background: var(--card);
+  color: var(--accent);
+  font-weight: 600;
+  /* Ring instead of a border, so the text doesn't shift by a pixel. */
+  box-shadow:
+    0 0 0 1px var(--card-stroke),
+    0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.segmented button:disabled {
+  opacity: 0.4;
+}
 .switch {
   position: relative;
   width: 40px;
@@ -1065,6 +1109,10 @@ main.enter .chart-col {
   }
   .swatch {
     forced-color-adjust: none;
+  }
+  .segmented button[aria-checked="true"] {
+    background: Highlight;
+    color: HighlightText;
   }
   .status-icon {
     color: currentColor;

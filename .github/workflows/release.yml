@@ -32,6 +32,22 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: TokenBar ${{ github.ref_name }}
-          releaseBody: See the assets below. Download the `.exe` installer to install or update.
+          releaseBody: |
+            Download `-setup.exe` to install or update, or `_portable.exe` to run it
+            without installing (it keeps its settings next to the file).
           releaseDraft: false
           prerelease: false
+
+      # The same binary the installer carries, on its own: no install, no
+      # uninstaller beside it, so it stores settings in its own folder.
+      - name: Attach the portable build
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          # Whether Tauri left the binary as tokenbar.exe or TokenBar.exe:
+          # NTFS matches either spelling.
+          cp src-tauri/target/release/tokenbar.exe "TokenBar_${version}_x64_portable.exe"
+          gh release upload "$GITHUB_REF_NAME" "TokenBar_${version}_x64_portable.exe" --clobber

@@ -137,6 +137,7 @@ fn set_config(config: Config, app: AppHandle, state: State<AppState>) -> Result<
         let mut shared = state.shared.lock().unwrap();
         shared.config.use_login_token = config.use_login_token;
         shared.config.notify = config.notify;
+        shared.config.theme = config.theme;
         shared.api_requested = true;
         shared.config.clone()
     };

@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Theme } from "./theme";
 
 export type Totals = {
   messages: number;
@@ -58,6 +59,7 @@ export type Status = {
 
 export type Config = {
   use_login_token: boolean;
+  theme: Theme;
   notify: boolean;
   pinned: boolean;
   position: [number, number] | null;

@@ -28,11 +28,14 @@ Inspired by [TokenBar](https://github.com/Techit-Kakaew/token-bar) for macOS. Th
 
 ## Install
 
-1. Download `TokenBar_x.y.z_x64-setup.exe` from the [latest release](https://github.com/HappyGamingCh/tokenbar-windows/releases/latest) and run it (per-user install, no admin needed).
-2. Look for the ring icon in the tray (you may need to click **^** next to the clock, then drag the icon out to keep it visible).
-3. Optional: right-click the icon → **Launch at startup**.
+From the [latest release](https://github.com/HappyGamingCh/tokenbar-windows/releases/latest), either:
 
-Windows SmartScreen may warn because the installer is not code-signed. Choose *More info → Run anyway*, or build from source below.
+- **Installer** — `TokenBar_x.y.z_x64-setup.exe`. Per-user, no admin needed; adds a Start-menu entry and an uninstaller.
+- **Portable** — `TokenBar_x.y.z_x64_portable.exe`. One file: put it in any folder (or on a USB stick) and double-click. Nothing is installed, and it keeps its settings in `tokenbar-config.json` beside itself, so they travel with it. The first run picks up the settings of an installed copy, if this PC has one.
+
+Then look for the ring icon in the tray — you may need to click **^** next to the clock and drag the icon out to keep it visible. Right-click it for **Launch at startup** (a portable copy registers the path it is sitting in, so re-tick it if you move the file).
+
+Windows SmartScreen may warn because neither file is code-signed. Choose *More info → Run anyway*, or build from source below. Both need the WebView2 runtime, which Windows 11 already has; on Windows 10 the installer fetches it, while the portable build wants it [installed once](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 ## Where the data comes from
 
@@ -62,11 +65,12 @@ Without the hook, everything still works; you just won't see the "running sessio
 
 Click the gear in the popup.
 
+- **Appearance** – System (follows the Windows theme), Light or Dark.
 - **Launch at startup** – adds a Run key for the current user (same as the tray menu item).
 - **Notify at 80 % and 95 %** – one toast per threshold per window.
 - **Use the Claude Code sign-in** – the rate-limit API call described above. Off = status-line hook only.
 
-Settings live in `%APPDATA%\com.msi.tokenbar\config.json`.
+Settings live in `%APPDATA%\com.msi.tokenbar\config.json`, or in `tokenbar-config.json` next to the executable for a portable copy.
 
 ## Build from source
 
@@ -114,4 +118,7 @@ TokenBar for Windows แสดงจำนวน token ที่ใช้กั�
 - ไอคอนใน tray เป็นวงแหวนแสดง % ของรอบ 5 ชั่วโมงแบบสด คลิกซ้ายเพื่อเปิดหน้าต่าง คลิกขวาเพื่อเปิดเมนู
 - ในหน้าต่างมี limit รอบ 5 ชั่วโมง / รายสัปดาห์ พร้อมเวลานับถอยหลังถึงรอบ reset, token วันนี้ / 7 วัน / 30 วัน / ทั้งหมด, ค่าใช้จ่ายเทียบเท่า API, กราฟ 30 วัน, แยกตาม model และ project
 - ข้อมูลทั้งหมดอ่านจากไฟล์ที่ Claude Code เก็บไว้ในเครื่องอยู่แล้ว ไม่ส่งอะไรออกไปที่อื่น ยกเว้นการถาม limit จาก `api.anthropic.com` ด้วย token ที่ Claude Code login ไว้ (ปิดได้ใน Settings)
+- เลือกธีมได้ใน Settings: System (ตามธีมของ Windows) / Light / Dark
+- ปักหมุด (pin) ให้หน้าต่างเปิดค้างไว้ และลากย้ายไปวางตรงไหนก็ได้ ตำแหน่งจะถูกจำไว้
 - ติดตั้ง: ดาวน์โหลดไฟล์ `-setup.exe` จากหน้า Releases แล้วรัน ถ้าอยากให้เปิดเองตอนเปิดเครื่อง คลิกขวาที่ไอคอน → **Launch at startup**
+- ไม่อยากติดตั้ง: ดาวน์โหลดไฟล์ `_portable.exe` วางไว้โฟลเดอร์ไหนก็ได้ (หรือใน flash drive) แล้วดับเบิลคลิกได้เลย การตั้งค่าจะเก็บเป็นไฟล์ `tokenbar-config.json` ไว้ข้างๆ ตัวโปรแกรม ย้ายไปเครื่องอื่นก็ติดไปด้วย

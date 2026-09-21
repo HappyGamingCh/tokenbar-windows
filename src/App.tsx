@@ -3,9 +3,11 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, useClock, useLive, type Config, type LimitsView, type Range } from "./api";
 import { Footer, LimitsCard, ModelsCard, NoLogsCard, ProjectsCard, RANGE_LABEL, STALE_MIN, UsageCard } from "./cards";
+import Segmented from "./components/Segmented";
 import SelectorBar from "./components/SelectorBar";
 import { fmtTimeSec, relTime } from "./format";
 import { Back, Clock, External, Gear, Mark, Pin, Refresh, Spinner } from "./icons";
+import { applyTheme, storedTheme, THEMES } from "./theme";
 import "./App.css";
 
 const RANGES = (Object.keys(RANGE_LABEL) as Range[]).map((key) => ({ key, label: RANGE_LABEL[key] }));
@@ -59,7 +61,10 @@ export default function App() {
   useEffect(() => {
     api
       .config()
-      .then((c) => setPinnedState(c.pinned))
+      .then((c) => {
+        setPinnedState(c.pinned);
+        applyTheme(c.theme);
+      })
       .catch(() => {});
     const p = listen<boolean>("pin-changed", (e) => setPinnedState(e.payload));
     return () => {
@@ -275,6 +280,22 @@ function Settings() {
       <section className="card settings">
         <div className="card-title-row">
           <span className="card-title">General</span>
+        </div>
+        <div className="setting setting-stack">
+          <span className="setting-text">
+            <span className="t-body">Appearance</span>
+            <span className="t-caption ink-3">Follow the Windows theme, or pick one.</span>
+          </span>
+          <Segmented
+            label="Appearance"
+            items={THEMES}
+            value={config ? config.theme : storedTheme()}
+            disabled={!config}
+            onChange={(theme) => {
+              applyTheme(theme);
+              update({ theme });
+            }}
+          />
         </div>
         <Toggle
           on={autostart}

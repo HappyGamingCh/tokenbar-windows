@@ -18,7 +18,13 @@ export async function installMock(): Promise<void> {
   if (params.has("nolimits")) data.limits.limits = null;
 
   const state = {
-    config: { use_login_token: true, notify: true, pinned: false, position: null as [number, number] | null },
+    config: {
+      use_login_token: true,
+      theme: "system",
+      notify: true,
+      pinned: false,
+      position: null as [number, number] | null,
+    },
     autostart: false,
   };
   const handlers: Record<string, Handler> = {
