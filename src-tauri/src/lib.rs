@@ -141,6 +141,11 @@ fn set_config(config: Config, app: AppHandle, state: State<AppState>) -> Result<
         shared.api_requested = true;
         shared.config.clone()
     };
+    // The frame is painted by DWM, not by the page, so it follows separately.
+    #[cfg(windows)]
+    if let Some(w) = app.get_webview_window("main") {
+        style_frame(&w, is_dark(&w, merged.theme));
+    }
     config::save(&app, &merged).map_err(|e| format!("Couldn't save settings: {e}"))
 }
 
@@ -215,11 +220,16 @@ fn tray_icon_size(app: &AppHandle) -> u32 {
 
 /// Windows 11 rounds the corners of decorated windows only; ask DWM to do
 /// the same for our undecorated popup so it matches system flyouts.
+///
+/// DWM keeps drawing the top edge itself — that one line of the frame sits
+/// over the page's own 1px ring, and left to the system it is the light
+/// border of an active window, a white seam above dark content. So it gets
+/// painted in the ring's color instead, for whichever theme the popup shows.
 #[cfg(windows)]
-fn round_corners(window: &WebviewWindow) {
+fn style_frame(window: &WebviewWindow, dark: bool) {
     use windows_sys::Win32::Graphics::Dwm::{
-        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE,
-        DWMWCP_ROUND,
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
     };
     let Ok(hwnd) = window.hwnd() else { return };
     let set = |attr: i32, value: u32| unsafe {
@@ -231,8 +241,21 @@ fn round_corners(window: &WebviewWindow) {
         );
     };
     set(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND as u32);
-    // No DWM edge: the page draws its own 1px ring inside the rounded corners.
-    set(DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE);
+    set(DWMWA_USE_IMMERSIVE_DARK_MODE, dark as u32);
+    // COLORREF, 0x00bbggrr: App.css's --window-border over --plane, per theme.
+    set(DWMWA_BORDER_COLOR, if dark { 0x0030_3131 } else { 0x00da_dcdc });
+}
+
+/// Which palette the popup is showing: the choice from Settings, or, for
+/// `System`, whatever Windows is set to.
+#[cfg(windows)]
+fn is_dark(window: &WebviewWindow, theme: config::Theme) -> bool {
+    match theme {
+        config::Theme::Dark => true,
+        config::Theme::Light => false,
+        // Unknown: the page's own default, which is the light palette.
+        config::Theme::System => window.theme().map(|t| t == tauri::Theme::Dark).unwrap_or(false),
+    }
 }
 
 fn hide_popup(window: &tauri::Window) {
@@ -568,11 +591,15 @@ pub fn run() {
             set_pinned
         ])
         .setup(move |app| {
-            shared.lock().unwrap().config = config::load(app.handle());
+            let theme = {
+                let mut s = shared.lock().unwrap();
+                s.config = config::load(app.handle());
+                s.config.theme
+            };
 
             let window = app.get_webview_window("main").expect("main window");
             #[cfg(windows)]
-            round_corners(&window);
+            style_frame(&window, is_dark(&window, theme));
 
             let open = MenuItem::with_id(app, "open", "Open TokenBar", true, None::<&str>)?;
             let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
@@ -645,6 +672,16 @@ pub fn run() {
             let pinned = || state.shared.lock().unwrap().config.pinned;
             match event {
                 WindowEvent::Focused(false) if !pinned() => hide_popup(window),
+                // Windows switched between light and dark under a popup that
+                // follows it: repaint the frame to match.
+                #[cfg(windows)]
+                WindowEvent::ThemeChanged(theme)
+                    if state.shared.lock().unwrap().config.theme == config::Theme::System =>
+                {
+                    if let Some(w) = window.app_handle().get_webview_window("main") {
+                        style_frame(&w, *theme == tauri::Theme::Dark);
+                    }
+                }
                 WindowEvent::Moved(p) if pinned() && window.is_visible().unwrap_or(false) => {
                     let mut s = state.shared.lock().unwrap();
                     if s.config.position != Some((p.x, p.y)) {
