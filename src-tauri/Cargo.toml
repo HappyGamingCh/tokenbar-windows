@@ -1,6 +1,6 @@
 [package]
 name = "tokenbar"
-version = "0.1.1"
+version = "0.2.0"
 description = "Claude Code token usage and rate limits in the Windows system tray"
 authors = ["HappyGamingCh"]
 license = "MIT"
