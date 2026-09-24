@@ -17,6 +17,15 @@ pub enum Theme {
     Dark,
 }
 
+/// The highest threshold already announced for one rate-limit window, kept
+/// across restarts so a window at 85% doesn't toast again at every logon.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct Notified {
+    pub label: String,
+    pub resets_at: i64,
+    pub level: f64,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Config {
@@ -31,6 +40,8 @@ pub struct Config {
     pub pinned: bool,
     /// Top-left corner of the pinned popup, in physical screen pixels.
     pub position: Option<(i32, i32)>,
+    /// Toasts already shown, per window (see `notify_thresholds`).
+    pub notified: Vec<Notified>,
 }
 
 impl Default for Config {
@@ -41,17 +52,30 @@ impl Default for Config {
             notify: true,
             pinned: false,
             position: None,
+            notified: Vec::new(),
         }
     }
 }
 
-/// True for a folder a portable copy may write into: an installed copy has the
-/// NSIS uninstaller next to it, and a read-only folder (Program Files, a
-/// locked-down share) can't hold the settings at all.
-fn is_portable_dir(dir: &Path) -> bool {
-    if dir.join("uninstall.exe").exists() {
-        return false;
+impl Config {
+    /// What a settings file that exists but can't be used turns into:
+    /// credential use stays off until the user turns it on again.
+    fn fail_closed() -> Self {
+        Self {
+            use_login_token: false,
+            ..Self::default()
+        }
     }
+}
+
+/// An installed copy has the NSIS uninstaller next to it.
+fn has_uninstaller(dir: &Path) -> bool {
+    dir.join("uninstall.exe").exists()
+}
+
+/// A read-only folder (Program Files, a locked-down share, a write-protected
+/// stick) can't take the settings file.
+fn is_writable(dir: &Path) -> bool {
     let probe = dir.join(format!(".tokenbar-write-test-{}", std::process::id()));
     if std::fs::write(&probe, b"").is_err() {
         return false;
@@ -60,44 +84,80 @@ fn is_portable_dir(dir: &Path) -> bool {
     true
 }
 
-/// Settings file of a portable copy, so it can live in any folder or on a USB
-/// stick and carry them along. `None` when this copy is installed instead.
-fn portable_file() -> Option<&'static Path> {
-    static FILE: OnceLock<Option<PathBuf>> = OnceLock::new();
-    FILE.get_or_init(|| {
+struct Portable {
+    /// tokenbar-config.json beside the executable.
+    file: PathBuf,
+    /// Whether that folder can be written; if not, saves go to %APPDATA%.
+    writable: bool,
+}
+
+/// `Some` for a portable copy: an executable with no uninstaller beside it.
+fn portable() -> Option<&'static Portable> {
+    static P: OnceLock<Option<Portable>> = OnceLock::new();
+    P.get_or_init(|| {
         let exe = std::env::current_exe().ok()?;
         let dir = exe.parent()?;
-        is_portable_dir(dir).then(|| dir.join("tokenbar-config.json"))
+        (!has_uninstaller(dir)).then(|| Portable {
+            file: dir.join("tokenbar-config.json"),
+            writable: is_writable(dir),
+        })
     })
-    .as_deref()
+    .as_ref()
+}
+
+/// A copy that was not installed (it may still keep its settings in
+/// %APPDATA% when its own folder is read-only).
+pub fn is_portable() -> bool {
+    portable().is_some()
 }
 
 fn installed_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("config.json"))
 }
 
+/// Where saves go.
 fn path(app: &AppHandle) -> Option<PathBuf> {
-    portable_file()
-        .map(Path::to_path_buf)
-        .or_else(|| installed_file(app))
+    match portable() {
+        Some(p) if p.writable => Some(p.file.clone()),
+        _ => installed_file(app),
+    }
 }
 
-/// Defaults on first run. A portable copy that hasn't saved anything yet starts
-/// from the installed copy's settings, if this PC has one; from its first save
-/// on it only uses its own file. A file that exists but cannot be parsed fails
-/// closed: credential use stays off until the user turns it on again.
-pub fn load(app: &AppHandle) -> Config {
-    let candidates = [portable_file().map(Path::to_path_buf), installed_file(app)];
-    for p in candidates.into_iter().flatten() {
-        let Ok(text) = std::fs::read_to_string(&p) else {
-            continue;
-        };
-        return serde_json::from_str(&text).unwrap_or(Config {
-            use_login_token: false,
-            ..Config::default()
-        });
+/// Files to read, most authoritative first.
+/// - Portable, writable folder: its own file, else the installed copy's
+///   settings on this PC (so a first run picks those up).
+/// - Portable, read-only folder: saves land in %APPDATA%, so that file holds
+///   the later edits; its own file still applies until the first save.
+/// - Installed: %APPDATA% only.
+fn candidates(app: &AppHandle) -> Vec<PathBuf> {
+    let installed = installed_file(app);
+    match portable() {
+        Some(p) if p.writable => [Some(p.file.clone()), installed].into_iter().flatten().collect(),
+        Some(p) => [installed, Some(p.file.clone())].into_iter().flatten().collect(),
+        None => installed.into_iter().collect(),
     }
-    Config::default()
+}
+
+/// Reads the first settings file that exists. A missing file is skipped; one
+/// that exists but can't be read or parsed fails closed and reports `false`
+/// so automatic saves don't overwrite it before the user changes something.
+pub fn load(app: &AppHandle) -> (Config, bool) {
+    load_from(&candidates(app))
+}
+
+fn load_from(paths: &[PathBuf]) -> (Config, bool) {
+    for p in paths {
+        match std::fs::read_to_string(p) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return (Config::fail_closed(), false),
+            // Notepad may add a byte-order mark when the file is edited by hand.
+            Ok(text) => match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
+                Ok(c) => return (c, true),
+                Err(_) => return (Config::fail_closed(), false),
+            },
+        }
+    }
+    (Config::default(), true)
 }
 
 /// Atomic write (temp file + rename), so a crash never leaves a truncated file.
@@ -116,22 +176,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_plain_folder_is_portable_and_keeps_no_probe_file() {
+    fn a_plain_folder_is_writable_and_keeps_no_probe_file() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(is_portable_dir(dir.path()));
+        assert!(is_writable(dir.path()));
+        assert!(!has_uninstaller(dir.path()));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     #[test]
-    fn an_install_folder_is_not_portable() {
+    fn an_install_folder_has_the_uninstaller() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("uninstall.exe"), b"").unwrap();
-        assert!(!is_portable_dir(dir.path()));
+        assert!(has_uninstaller(dir.path()));
     }
 
     #[test]
-    fn a_missing_folder_is_not_portable() {
+    fn a_missing_folder_is_not_writable() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(!is_portable_dir(&dir.path().join("gone")));
+        assert!(!is_writable(&dir.path().join("gone")));
+    }
+
+    #[test]
+    fn load_skips_missing_files_and_fails_closed_on_bad_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.json");
+        let good = dir.path().join("good.json");
+        let bad = dir.path().join("bad.json");
+        std::fs::write(&good, "\u{feff}{\"use_login_token\": false, \"theme\": \"dark\"}").unwrap();
+        std::fs::write(&bad, [0xff, 0xfe, b'{', 0]).unwrap();
+
+        let (c, ok) = load_from(&[missing.clone(), good.clone()]);
+        assert!(ok && !c.use_login_token && c.theme == Theme::Dark);
+
+        let (c, ok) = load_from(&[bad, good]);
+        assert!(!ok && !c.use_login_token, "unreadable file fails closed");
+
+        let (c, ok) = load_from(&[missing]);
+        assert!(ok && c.use_login_token, "no file: defaults");
     }
 }

@@ -50,6 +50,10 @@ describe("countdown / relTime", () => {
     expect(countdown(at(18 * 3600 + 5 * 60), now, "weekly")).toBe("Resets in 18h 05m");
     expect(countdown(at(3 * 86400), now, "weekly")).toMatch(/^Resets \S+/);
   });
+  it("dates a weekly reset that lands on today's weekday next week", () => {
+    const next = new Date((now / 1000 + 6 * 86400 + 20 * 3600) * 1000);
+    expect(countdown(at(6 * 86400 + 20 * 3600), now, "weekly")).toContain(String(next.getDate()));
+  });
   it("describes age", () => {
     expect(relTime(now / 1000 - 10, now)).toBe("just now");
     expect(relTime(now / 1000 - 12 * 60, now)).toBe("12 min ago");

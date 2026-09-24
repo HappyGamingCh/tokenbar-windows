@@ -21,10 +21,14 @@ pub fn level_color(pct: f64) -> [u8; 3] {
     }
 }
 
+/// Opacity of the filled arc when the reading is over an hour old: still
+/// readable, but visibly not live.
+const STALE_ALPHA: u8 = 110;
+
 /// Renders a `size`×`size` RGBA ring. `pct` of the ring, clockwise from
-/// 12 o'clock, is drawn in the level color; the remainder is the track.
-/// `None` draws only the track (no rate-limit data yet).
-pub fn ring_icon(size: u32, pct: Option<f64>) -> Image<'static> {
+/// 12 o'clock, is drawn in the level color (faded when `stale`); the
+/// remainder is the track. `None` draws only the track (no data yet).
+pub fn ring_icon(size: u32, pct: Option<f64>, stale: bool) -> Image<'static> {
     const SS: u32 = 4; // supersampling per axis
     let s = size as f64;
     let center = s / 2.0;
@@ -51,7 +55,7 @@ pub fn ring_icon(size: u32, pct: Option<f64>) -> Image<'static> {
                         a += TAU;
                     }
                     let (c, al) = match (fill, frac) {
-                        (Some(c), Some(f)) if a / TAU < f => (c, 255u8),
+                        (Some(c), Some(f)) if a / TAU < f => (c, if stale { STALE_ALPHA } else { 255 }),
                         _ => TRACK,
                     };
                     let al = al as f64;
@@ -93,7 +97,7 @@ mod tests {
     #[test]
     fn ring_has_transparent_center_and_colored_top_when_filled() {
         let size = 32;
-        let img = ring_icon(size, Some(30.0));
+        let img = ring_icon(size, Some(30.0), false);
         let px = |x: u32, y: u32| {
             let i = ((y * size + x) * 4) as usize;
             &img.rgba()[i..i + 4]
@@ -104,6 +108,11 @@ mod tests {
         // Just left of 12 o'clock is the track.
         assert_eq!(&px(13, 2)[..3], &TRACK.0);
         assert_eq!(img.width(), size);
+        let faded = ring_icon(size, Some(30.0), true);
+        assert!(
+            faded.rgba()[((2 * size + 18) * 4 + 3) as usize] < 255,
+            "stale arc is faded"
+        );
     }
 
     #[test]

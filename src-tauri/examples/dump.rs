@@ -24,7 +24,9 @@ fn main() {
         "status": status::read(),
         "limits": LimitsView { limits, api_state, api_checked_at: Some(now), api_error: None },
     });
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../public/mock.json");
-    std::fs::write(path, serde_json::to_string(&out).unwrap()).unwrap();
-    println!("wrote {path}");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/mock.json");
+    // public/ only holds this git-ignored file, so a fresh clone has none.
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_string(&out).unwrap()).unwrap();
+    println!("wrote {}", path.display());
 }

@@ -177,6 +177,9 @@ body,
 main {
   height: 100%;
   overflow-y: auto;
+  /* Keep the scrollbar track even when nothing scrolls, so the content is
+     always 348px wide (the chart and usage bar are sized for it). */
+  scrollbar-gutter: stable;
   /* 16px left, 10px right + the 6px scrollbar track = symmetric 16px gutters
      and exactly 348px of content. */
   padding: 0 10px 16px 16px;
@@ -404,7 +407,8 @@ main.enter {
 /* ------------------------------------------------------------------ limits */
 .gauge-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, …): a long countdown ellipsizes instead of widening its column. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   column-gap: 16px;
 }
 .gauge-label {
@@ -460,6 +464,10 @@ main.enter {
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   color: var(--ink-3);
+  /* One line whatever the locale's date format; the title has the full date. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .gauge-meta.strong {
   font-weight: 600;
@@ -528,6 +536,14 @@ main.enter {
 .limits-missing svg {
   flex-shrink: 0;
 }
+/* The same hint under older numbers that are still on show. */
+.limits-note {
+  min-height: 0;
+  margin-top: 8px;
+}
+.compact-row.stale .t-body-strong {
+  color: var(--ink-2);
+}
 
 .compact-row {
   margin-top: 10px;
@@ -541,10 +557,18 @@ main.enter {
   height: 16px;
   margin-bottom: 6px;
 }
+.compact-head > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .compact-right {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .compact-right .status-icon {
   margin-right: 4px;
@@ -1113,6 +1137,30 @@ main.enter .chart-col {
   .segmented button[aria-checked="true"] {
     background: Highlight;
     color: HighlightText;
+  }
+  /* Contrast themes replace the switch colors; draw on/off with system ones. */
+  .switch {
+    border-color: ButtonText;
+  }
+  .switch .knob {
+    background: ButtonText;
+  }
+  .switch.on {
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .switch.on .knob {
+    background: HighlightText;
+  }
+  .switch:disabled {
+    border-color: GrayText;
+  }
+  .switch:disabled .knob {
+    background: GrayText;
+  }
+  /* Keep the usage bar's colors, matching its legend swatches. */
+  .seg {
+    forced-color-adjust: none;
   }
   .status-icon {
     color: currentColor;

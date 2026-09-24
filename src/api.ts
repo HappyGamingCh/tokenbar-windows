@@ -12,7 +12,8 @@ export type Totals = {
   cache_read: number;
   cost: number;
 };
-export type Named = Totals & { name: string };
+/** A by-model, by-project or daily row; project rows carry the full folder path. */
+export type Named = Totals & { name: string; path?: string };
 export type Range = "today" | "week" | "month" | "all";
 export type Summary = {
   loaded: boolean;
@@ -20,13 +21,18 @@ export type Summary = {
   updated_at: string;
   total: Totals;
   today: Totals;
+  /** Yesterday up to the current time of day. */
+  yesterday_so_far?: Totals;
+  /** The 7 days before this week, up to the current time of day. */
+  prev_week_so_far?: Totals;
   last_5h: Totals;
   by_model: Named[];
   by_project: Named[];
   daily: Named[];
 };
 
-export type Window = { used_percentage: number; resets_at: number };
+/** `as_of`: when a source last reported this window (Unix seconds). */
+export type Window = { used_percentage: number; resets_at: number; as_of?: number; source?: string };
 export type Limits = {
   source: "api" | "statusline";
   updated_at: number;

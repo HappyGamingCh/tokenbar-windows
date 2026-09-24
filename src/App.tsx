@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, useClock, useLive, type Config, type LimitsView, type Range } from "./api";
-import { Footer, LimitsCard, ModelsCard, NoLogsCard, ProjectsCard, RANGE_LABEL, STALE_MIN, UsageCard } from "./cards";
+import { apiProblem, Footer, LimitsCard, ModelsCard, NoLogsCard, ProjectsCard, RANGE_LABEL, STALE_MIN, UsageCard } from "./cards";
 import Segmented from "./components/Segmented";
 import SelectorBar from "./components/SelectorBar";
 import { fmtTimeSec, relTime } from "./format";
@@ -39,8 +39,9 @@ function chip(view: LimitsView | null, now: number): { kind: "live" | "aged" | "
     return { kind: view.api_state === "pending" ? "loading" : "none", text: text[view.api_state] ?? "No data", title: "No rate-limit data yet" };
   }
   const source = l.source === "api" ? "Claude plan API" : "Claude Code status line";
-  const title = `Source: ${source} · ${fmtTimeSec(l.updated_at)}`;
   const ageMin = (now / 1000 - l.updated_at) / 60;
+  const problem = ageMin > STALE_MIN ? apiProblem(view) : null;
+  const title = `Source: ${source} · ${fmtTimeSec(l.updated_at)}${problem ? ` · ${problem}` : ""}`;
   const liveWindow = l.source === "api" ? 6 : 2;
   if (ageMin <= liveWindow) return { kind: "live", text: "Live", title };
   if (ageMin <= STALE_MIN) return { kind: "aged", text: relTime(l.updated_at, now), title };
@@ -72,20 +73,35 @@ export default function App() {
     };
   }, []);
 
+  // The backend applies the pin even when it can't be saved (and says so on
+  // "pin-changed"), so a failed save is no reason to flip the button back.
   const setPinned = (v: boolean) => {
     setPinnedState(v);
-    api.setPinned(v).catch(() => setPinnedState(!v));
+    api.setPinned(v).catch((e) => console.warn("pin not saved:", e));
   };
 
-  // Drag the popup by its header. Moving it pins it, so it stays where
-  // it was put instead of snapping back above the tray on the next open.
+  // Drag the popup by its header. Moving it pins it, so it stays where it
+  // was put instead of snapping back above the tray on the next open; a
+  // plain click (say, on the freshness chip) does neither.
   const onHeaderMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
     e.preventDefault();
-    if (!pinnedRef.current) setPinned(true);
-    getCurrentWindow()
-      .startDragging()
-      .catch(() => {});
+    const [x0, y0] = [e.clientX, e.clientY];
+    const done = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", done);
+    };
+    const move = (ev: MouseEvent) => {
+      if (!(ev.buttons & 1)) return done();
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+      done();
+      if (!pinnedRef.current) setPinned(true);
+      getCurrentWindow()
+        .startDragging()
+        .catch(() => {});
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", done);
   };
 
   const fetchSummary = useCallback(() => api.summary(range), [range]);
@@ -258,6 +274,11 @@ function Settings() {
       .autostart()
       .then((a) => setAutostart((cur) => cur ?? a))
       .catch(() => {});
+    // The tray menu can change it too.
+    const p = listen<boolean>("autostart-changed", (e) => setAutostart(e.payload));
+    return () => {
+      p.then((off) => off());
+    };
   }, []);
   const update = (patch: Partial<Config>) => {
     if (!config) return;
@@ -302,10 +323,8 @@ function Settings() {
           onChange={(v) => {
             setAutostart(v);
             setError(null);
-            api.setAutostart(v).catch((e) => {
-              setAutostart(!v);
-              setError(String(e));
-            });
+            // "autostart-changed" reports the state that actually resulted.
+            api.setAutostart(v).catch((e) => setError(String(e)));
           }}
           label="Launch at startup"
           hint="Start TokenBar when you sign in to Windows."
@@ -325,7 +344,7 @@ function Settings() {
           on={config ? config.use_login_token : null}
           onChange={(v) => update({ use_login_token: v })}
           label="Use the Claude Code sign-in"
-          hint="Reads ~/.claude/.credentials.json (read-only) and asks api.anthropic.com for your plan's limits every 5 minutes, even when Claude Code is closed. Off: limits come from the Claude Code status line only."
+          hint="Reads ~/.claude/.credentials.json (read-only) and asks api.anthropic.com for your plan's limits every 5 minutes, even when Claude Code is closed, for as long as that sign-in is valid. Off: limits come from the Claude Code status line only."
         />
       </section>
       {error && <p className="t-caption settings-error">{error}</p>}

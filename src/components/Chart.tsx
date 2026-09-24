@@ -3,9 +3,10 @@ import { tokens, type Named, type Range } from "../api";
 import { fmtCost, fmtDayMonth, fmtInt, fmtTokens, fmtWeekdayDayMonth } from "../format";
 import Tooltip from "./Tooltip";
 
-const W = 324;
+/** Card content width (see BAR_W in cards.tsx). */
+const W = 322;
 const H = 72;
-const SLOT = W / 30; // 10.8
+const SLOT = W / 30;
 const COL = 7;
 const BASE = 71.5;
 const MAX_H = 58;
@@ -73,6 +74,20 @@ export default function Chart({ daily, range, loading }: Props) {
   const isToday = hover === 29;
   const hoverH = hover !== null ? (values[hover] / top) * MAX_H : 0;
 
+  // What a screen reader announces for the selected day (today until an
+  // arrow key moves it): the same text the tooltip shows.
+  const sel = hover ?? 29;
+  const selText =
+    empty || !daily[sel]
+      ? "No usage in the last 30 days"
+      : [
+          sel === 29 ? "Today so far" : fmtWeekdayDayMonth(dates[sel]),
+          values[sel] > 0 ? `${fmtTokens(values[sel])} tokens` : "no usage",
+          values[sel] > 0 ? `${fmtCost(daily[sel].cost)}, ${fmtInt(daily[sel].messages)} responses` : "",
+        ]
+          .filter(Boolean)
+          .join(", ");
+
   return (
     <div className="chart">
       <div className="card-title-row">
@@ -80,12 +95,7 @@ export default function Chart({ daily, range, loading }: Props) {
         <span className="t-small ink-3 tabular">{empty ? "" : `avg ${fmtTokens(avg)}/day`}</span>
       </div>
       <div className="chart-plot">
-        <svg
-          width={W}
-          height={H}
-          role="img"
-          aria-label={`Daily tokens, last 30 days; today ${fmtTokens(values[29] ?? 0)}`}
-        >
+        <svg width={W} height={H} aria-hidden>
           {hover !== null && !empty && (
             <rect className="chart-band" x={hover * SLOT} y={10} width={SLOT} height={H - 10} rx={3} />
           )}
@@ -129,7 +139,13 @@ export default function Chart({ daily, range, loading }: Props) {
         </svg>
         <div
           className="chart-overlay"
-          tabIndex={0}
+          tabIndex={loading ? -1 : 0}
+          role="slider"
+          aria-label="Daily tokens, last 30 days. Arrow keys pick a day."
+          aria-valuemin={0}
+          aria-valuemax={29}
+          aria-valuenow={sel}
+          aria-valuetext={selText}
           onMouseMove={onMove}
           onMouseLeave={() => setHover(null)}
           onKeyDown={onKey}

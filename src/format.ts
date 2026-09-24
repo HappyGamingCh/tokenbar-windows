@@ -46,6 +46,8 @@ const timeSec = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2
 const weekdayTime = new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
 const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 const weekdayDayMonth = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
+// No weekday: "Sep 29, 6:00 AM" fits a gauge column in 12-hour locales too.
+const dayMonthTime = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const full = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 
 export const fmtTime = (sec: number) => time.format(new Date(sec * 1000));
@@ -69,7 +71,12 @@ export type WindowKind = "session" | "weekly" | "spend";
 export function countdown(resetsAt: number, nowMs: number, kind: WindowKind): string {
   const left = resetsAt - nowMs / 1000;
   if (kind === "spend") return `Resets ${fmtDayMonth(new Date(resetsAt * 1000))}`;
-  if (kind === "weekly" && left > 86400) return `Resets ${weekdayTime.format(new Date(resetsAt * 1000))}`;
+  if (kind === "weekly" && left > 86400) {
+    // Six days or more ahead the weekday can be today's own ("Tue" on a
+    // Tuesday), which reads as this morning; the date makes it next week.
+    const f = left >= 6 * 86400 ? dayMonthTime : weekdayTime;
+    return `Resets ${f.format(new Date(resetsAt * 1000))}`;
+  }
   if (left < 60) return "Resets in <1m";
   const h = Math.floor(left / 3600);
   const m = Math.floor((left % 3600) / 60);

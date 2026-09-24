@@ -85,11 +85,13 @@ function Gauge({ label, window: w, kind, now, stale, skeleton }: GaugeProps) {
   );
 }
 
-function CompactRow({ label, window: w, kind, now }: { label: string; window: Window; kind: WindowKind; now: number }) {
+type CompactProps = { label: string; window: Window; kind: WindowKind; now: number; stale: boolean };
+
+function CompactRow({ label, window: w, kind, now, stale }: CompactProps) {
   const reset = now / 1000 >= w.resets_at;
   const pct = w.used_percentage;
   return (
-    <div className="compact-row" title={`${fmtPct(pct)} used · ${fmtFull(w.resets_at)}`}>
+    <div className={`compact-row ${stale ? "stale" : ""}`} title={`${fmtPct(pct)} used · ${fmtFull(w.resets_at)}`}>
       <div className="compact-head">
         <span className="t-caption-strong ink-2">{label}</span>
         <span className="compact-right">
@@ -102,9 +104,24 @@ function CompactRow({ label, window: w, kind, now }: { label: string; window: Wi
           </span>
         </span>
       </div>
-      <Meter pct={reset ? null : pct} size={4} />
+      <Meter pct={reset ? null : pct} size={4} stale={stale} />
     </div>
   );
+}
+
+/** Why the usage API isn't delivering, for when older numbers are on show. */
+export function apiProblem(view: LimitsView | null): string | null {
+  switch (view?.api_state) {
+    case "no_token":
+    case "unauthorized":
+      return "Sign-in needed — open Claude Code to refresh it.";
+    case "rate_limited":
+      return "The usage API is rate-limiting requests; retrying with backoff.";
+    case "offline":
+      return `Couldn't reach api.anthropic.com${view.api_error ? ` (${view.api_error})` : ""}.`;
+    default:
+      return null;
+  }
 }
 
 function limitsHint(view: LimitsView): string {
@@ -127,9 +144,12 @@ type LimitsProps = { view: LimitsView | null; status: Status | null; now: number
 
 export function LimitsCard({ view, status, now }: LimitsProps) {
   const limits = view?.limits ?? null;
-  const ageMin = limits ? (now / 1000 - limits.updated_at) / 60 : Infinity;
-  const stale = ageMin > STALE_MIN;
-  const session = status?.session && now / 1000 - status.updated_at < 3600 && !stale ? status.session : null;
+  // Each window is as fresh as its own last reading.
+  const stale = (w: Window | null) => !!w && (now / 1000 - (w.as_of || limits!.updated_at)) / 60 > STALE_MIN;
+  const anyStale = !!limits && [limits.session, limits.weekly, limits.weekly_scoped, limits.spend].some(stale);
+  const problem = anyStale ? apiProblem(view) : null;
+  // The running-session strip only depends on the status line being recent.
+  const session = status?.session && now / 1000 - status.updated_at < 3600 ? status.session : null;
   const family = session?.model ? modelFamily(session.model) : "other";
   // "Opus 5 (1M context)" → "Opus 5"
   const modelName = session?.model?.replace(/\s*\(.*?\)\s*$/, "") ?? "—";
@@ -150,14 +170,20 @@ export function LimitsCard({ view, status, now }: LimitsProps) {
         </div>
       ) : (
         <div className="gauge-pair">
-          <Gauge label="5-hour" window={limits?.session ?? null} kind="session" now={now} stale={stale} skeleton={!view} />
-          <Gauge label="7-day" window={limits?.weekly ?? null} kind="weekly" now={now} stale={stale} skeleton={!view} />
+          <Gauge label="5-hour" window={limits?.session ?? null} kind="session" now={now} stale={stale(limits?.session ?? null)} skeleton={!view} />
+          <Gauge label="7-day" window={limits?.weekly ?? null} kind="weekly" now={now} stale={stale(limits?.weekly ?? null)} skeleton={!view} />
         </div>
       )}
       {limits?.weekly_scoped && (
-        <CompactRow label="7-day · premium models" window={limits.weekly_scoped} kind="weekly" now={now} />
+        <CompactRow label="7-day · premium models" window={limits.weekly_scoped} kind="weekly" now={now} stale={stale(limits.weekly_scoped)} />
       )}
-      {limits?.spend && <CompactRow label="Spend limit" window={limits.spend} kind="spend" now={now} />}
+      {limits?.spend && <CompactRow label="Spend limit" window={limits.spend} kind="spend" now={now} stale={stale(limits.spend)} />}
+      {problem && (
+        <div className="limits-missing limits-note">
+          <Info className="ink-3" />
+          <span className="t-caption ink-2">{problem}</span>
+        </div>
+      )}
       {session && (
         <div className="session-strip">
           <span className={`swatch fam-${family}`} />
@@ -192,13 +218,16 @@ const COMPOSITION: { key: "cache_read" | "input" | "cache_write" | "output"; lab
   { key: "cache_write", label: "Cache write" },
   { key: "output", label: "Output" },
 ];
-const BAR_W = 324;
+/** Card content width: 348 - 2 × 1px border - 2 × 12px padding. */
+const BAR_W = 322;
 
-function delta(daily: Named[], range: Range): { up: boolean; text: string } | null {
-  const sum = (from: number, to: number) => daily.slice(from, to).reduce((a, d) => a + tokens(d), 0);
+/** Change against the same span ending at this time of day (a morning isn't
+ *  compared with all of yesterday). */
+function delta(s: Summary, range: Range): { up: boolean; text: string } | null {
+  const sum = (from: number, to: number) => s.daily.slice(from, to).reduce((a, d) => a + tokens(d), 0);
   let cur: number, prev: number, vs: string;
-  if (range === "today") [cur, prev, vs] = [sum(29, 30), sum(28, 29), "yesterday"];
-  else if (range === "week") [cur, prev, vs] = [sum(23, 30), sum(16, 23), "previous 7 days"];
+  if (range === "today" && s.yesterday_so_far) [cur, prev, vs] = [sum(29, 30), tokens(s.yesterday_so_far), "this time yesterday"];
+  else if (range === "week" && s.prev_week_so_far) [cur, prev, vs] = [sum(23, 30), tokens(s.prev_week_so_far), "the week before"];
   else return null;
   if (!prev) return null;
   const pct = Math.round(((cur - prev) / prev) * 100);
@@ -229,7 +258,7 @@ export function UsageCard({ summary, range }: { summary: Summary | null; range: 
   }
   const t = summary.total;
   const total = tokens(t);
-  const d = delta(summary.daily, range);
+  const d = delta(summary, range);
 
   const parts = COMPOSITION.map((c) => ({ ...c, value: t[c.key] })).filter((p) => p.value > 0);
   const avail = BAR_W - 2 * Math.max(0, parts.length - 1);
@@ -287,9 +316,12 @@ export function UsageCard({ summary, range }: { summary: Summary | null; range: 
           ))}
         </div>
         {hovered && (
+          // Above the bar, so the hovered segment and the legend stay visible.
           <Tooltip
             x={centers[hovered.key] ?? 0}
-            y={14}
+            y={6}
+            above
+            headroom={80}
             bound={BAR_W}
             title={hovered.label}
             body={`${fmtInt(t[hovered.key])} tokens`}
@@ -380,7 +412,7 @@ export function ProjectsCard({ summary }: { summary: Summary | null }) {
         {!summary && [0, 1, 2].map((i) => <div key={i} className="sk row-sk" />)}
         {summary && rows.length === 0 && <div className="row-empty t-caption ink-3">No usage in this range</div>}
         {rows.slice(0, MAX_ROWS).map((p) => (
-          <div key={p.name} role="listitem" className="row" title={`${p.name} · ${rowTitle(p, total)}`}>
+          <div key={p.path ?? p.name} role="listitem" className="row" title={`${p.path ?? p.name} · ${rowTitle(p, total)}`}>
             <div className="row-head">
               <span className="t-body ellipsis">{p.name}</span>
               <span className="row-figures tabular">

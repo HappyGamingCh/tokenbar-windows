@@ -1,5 +1,5 @@
 //! Rate limits and current-session info, written by the Claude Code status
-//! line script (~/.claude/statusline.js) to ~/.claude/tokenbar-status.json.
+//! line script (docs/statusline-tokenbar.cjs) to ~/.claude/tokenbar-status.json.
 //! Claude Code only exposes plan limits through the status line, so this is
 //! the one place they can come from without touching login credentials.
 
@@ -12,6 +12,17 @@ use serde::{Deserialize, Serialize};
 pub struct Window {
     pub used_percentage: f64,
     pub resets_at: i64,
+    /// When a source last reported this window (Unix seconds). Status files
+    /// from older hooks have none; their `limits_updated_at` stands in.
+    #[serde(default)]
+    pub as_of: i64,
+    /// "api" or "statusline"; set when the sources are merged.
+    #[serde(default, skip_deserializing)]
+    pub source: &'static str,
+    /// `as_of` was inferred from the whole file's timestamp (an older hook
+    /// that restamps replayed numbers), so it can't be trusted to order readings.
+    #[serde(skip)]
+    pub estimated: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

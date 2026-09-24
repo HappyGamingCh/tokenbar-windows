@@ -15,15 +15,15 @@ Inspired by [TokenBar](https://github.com/Techit-Kakaew/token-bar) for macOS. Th
 ## Features
 
 - **Rate limits** – 5-hour, weekly and weekly-premium windows as percentages with "resets in…" countdowns. Amber at 80 %, red at 95 %, with an optional Windows notification.
-- **Live tray icon** – a ring gauge of the 5-hour window, colored by how close you are. Hover for a summary.
+- **Live tray icon** – a ring gauge of the 5-hour window, colored by how close you are (it fades when the reading is over an hour old). Hover for a summary.
 
   <img src="docs/tray-ring.png" alt="Tray icon: no data, 23%, 67%, 91% on dark and light taskbars" width="288">
 
-- **Usage** – tokens split into input / output / cache write / cache read, for today, 7 days, 30 days or all time, plus what that usage would have cost on the pay-per-token API.
+- **Usage** – tokens split into input / output / cache write / cache read, for today, 7 days, 30 days or all time, plus what that usage would have cost on the pay-per-token API, and how today compares with yesterday at the same time of day.
 - **30-day chart** – daily tokens with hover and keyboard navigation.
-- **By model and by project** – where the tokens went.
+- **By model and by project** – where the tokens went. Subagent and workflow runs count toward the project their session started in.
 - **Running session** – the model, project, context-window usage and cost of the Claude Code session that last updated its status line.
-- **Native feel** – Fluent-style flyout anchored above the taskbar, rounded corners, light/dark following Windows, closes on focus loss or `Esc`, 4 MB executable, ~50 MB RAM.
+- **Native feel** – Fluent-style flyout next to the tray (whichever edge the taskbar is on), rounded corners, light/dark following Windows or your pick, closes on focus loss or `Esc` unless pinned. A ~6 MB executable (~2 MB installer) that draws with the WebView2 runtime built into Windows.
 - **Private** – no telemetry, no accounts, no cloud. The only network request goes to `api.anthropic.com`, and only if you leave that setting on.
 
 ## Install
@@ -31,9 +31,9 @@ Inspired by [TokenBar](https://github.com/Techit-Kakaew/token-bar) for macOS. Th
 From the [latest release](https://github.com/HappyGamingCh/tokenbar-windows/releases/latest), either:
 
 - **Installer** — `TokenBar_x.y.z_x64-setup.exe`. Per-user, no admin needed; adds a Start-menu entry and an uninstaller.
-- **Portable** — `TokenBar_x.y.z_x64_portable.exe`. One file: put it in any folder (or on a USB stick) and double-click. Nothing is installed, and it keeps its settings in `tokenbar-config.json` beside itself, so they travel with it. The first run picks up the settings of an installed copy, if this PC has one.
+- **Portable** — `TokenBar_x.y.z_x64_portable.exe`. One file: put it in any folder (or on a USB stick) and double-click. Nothing is installed, and it keeps its settings in `tokenbar-config.json` beside itself, so they travel with it; in a read-only folder they go to `%APPDATA%` instead. The first run picks up the settings of an installed copy, if this PC has one. Like any Windows app it leaves a little behind in your user profile: the WebView2 cache in `%LOCALAPPDATA%\com.msi.tokenbar`, and the app name Windows needs to show its notifications (`HKCU\Software\Classes\AppUserModelId\com.msi.tokenbar`).
 
-Then look for the ring icon in the tray — you may need to click **^** next to the clock and drag the icon out to keep it visible. Right-click it for **Launch at startup** (a portable copy registers the path it is sitting in, so re-tick it if you move the file).
+Then look for the ring icon in the tray — you may need to click **^** next to the clock and drag the icon out to keep it visible. Right-click it for **Launch at startup**. The installed and the portable copy have separate startup entries; a portable copy's entry points at the file where it was turned on, so after moving the file, turn it on again.
 
 Windows SmartScreen may warn because neither file is code-signed. Choose *More info → Run anyway*, or build from source below. Both need the WebView2 runtime, which Windows 11 already has; on Windows 10 the installer fetches it, while the portable build wants it [installed once](https://developer.microsoft.com/microsoft-edge/webview2/).
 
@@ -41,9 +41,9 @@ Windows SmartScreen may warn because neither file is code-signed. Choose *More i
 
 | Data | Source | Notes |
 |---|---|---|
-| Token counts, cost, models, projects | `~/.claude/projects/**/*.jsonl` (Claude Code's own session logs) | Read-only, incremental (only new lines are parsed), de-duplicated by `message.id` + `requestId`. Totals match [ccusage](https://github.com/ryoppippi/ccusage). |
+| Token counts, cost, models, projects | `~/.claude/projects/**/*.jsonl` (Claude Code's own session logs) | Read-only, incremental (only new lines are parsed), de-duplicated by `message.id` + `requestId`. Totals match [ccusage](https://github.com/ryoppippi/ccusage), plus one thing it leaves out: when a model declines mid-answer and Claude Code falls back to another, the output the first model had already streamed (which the API bills) is counted under that model. |
 | Rate limits | `https://api.anthropic.com/api/oauth/usage`, the same endpoint Claude Code's `/usage` uses, authenticated with the login token in `~/.claude/.credentials.json` | Every 5 minutes. The file is read-only for TokenBar, the token is sent to `api.anthropic.com` only, and it never reaches the UI or any log. Turn it off in Settings if you prefer. |
-| Rate limits (fallback) and the running session | `~/.claude/tokenbar-status.json`, written by an optional status-line hook | See below. Used when the API is off, unauthorized or offline. |
+| Rate limits (also) and the running session | `~/.claude/tokenbar-status.json`, written by an optional status-line hook | See below. Each limit window shows whichever source read it most recently, so the status line keeps them live between API polls and covers for the API when it is off, signed out or offline. |
 
 "API-equivalent cost" is what the same tokens would cost at public API list prices. Subscriptions are not billed that way; it is a yardstick, not a bill.
 
@@ -51,13 +51,13 @@ Windows SmartScreen may warn because neither file is code-signed. Choose *More i
 
 Claude Code can run a script on every status update and hand it session JSON, including rate limits and context usage. TokenBar reads a tiny file that script writes.
 
-- New to status lines: copy [`docs/statusline-tokenbar.cjs`](docs/statusline-tokenbar.cjs) to `~/.claude/` and set in `~/.claude/settings.json`:
+- New to status lines: copy [`docs/statusline-tokenbar.cjs`](docs/statusline-tokenbar.cjs) to `~/.claude/` and set in `~/.claude/settings.json` (keep the escaped quotes; they matter when your user folder name has a space):
 
   ```json
-  "statusLine": { "type": "command", "command": "node C:/Users/<you>/.claude/statusline-tokenbar.cjs" }
+  "statusLine": { "type": "command", "command": "node \"C:/Users/<you>/.claude/statusline-tokenbar.cjs\"" }
   ```
 
-- Already have one: paste the block between the `TokenBar hook` markers from that file into your script.
+- Already have a Node status line: paste the `tokenbarHook` function between the `TokenBar hook` markers into it and call `tokenbarHook(data)` with the JSON your script parsed from stdin. It needs nothing else from your script.
 
 Without the hook, everything still works; you just won't see the "running session" strip.
 
@@ -67,14 +67,14 @@ Click the gear in the popup.
 
 - **Appearance** – System (follows the Windows theme), Light or Dark.
 - **Launch at startup** – adds a Run key for the current user (same as the tray menu item).
-- **Notify at 80 % and 95 %** – one toast per threshold per window.
+- **Notify at 80 % and 95 %** – one toast per threshold per window, remembered across restarts.
 - **Use the Claude Code sign-in** – the rate-limit API call described above. Off = status-line hook only.
 
 Settings live in `%APPDATA%\com.msi.tokenbar\config.json`, or in `tokenbar-config.json` next to the executable for a portable copy.
 
 ## Build from source
 
-Requirements: Node 22+, Rust (stable) and the Visual Studio C++ build tools (the [Tauri prerequisites](https://tauri.app/start/prerequisites/)).
+Requirements: Node 22.12+, Rust (stable) and the Visual Studio C++ build tools (the [Tauri prerequisites](https://tauri.app/start/prerequisites/)).
 
 ```powershell
 npm install
@@ -91,7 +91,7 @@ npm run dev                                         # then open http://localhost
 
 `?mock&five=87&week=96` overrides the limit percentages, `?mock&nolimits&state=unauthorized` shows the empty state.
 
-Tests: `cd src-tauri; cargo test` · Lint: `cargo clippy --all-targets -- -D warnings` and `npx tsc --noEmit`.
+Before pushing, run `npm run check`: the same checks CI runs (typecheck, vitest, production build, `cargo fmt --check`, clippy with warnings as errors, `cargo test`). Releases only build when they pass.
 
 ## How it is built
 
@@ -119,6 +119,7 @@ TokenBar for Windows แสดงจำนวน token ที่ใช้กั�
 - ในหน้าต่างมี limit รอบ 5 ชั่วโมง / รายสัปดาห์ พร้อมเวลานับถอยหลังถึงรอบ reset, token วันนี้ / 7 วัน / 30 วัน / ทั้งหมด, ค่าใช้จ่ายเทียบเท่า API, กราฟ 30 วัน, แยกตาม model และ project
 - ข้อมูลทั้งหมดอ่านจากไฟล์ที่ Claude Code เก็บไว้ในเครื่องอยู่แล้ว ไม่ส่งอะไรออกไปที่อื่น ยกเว้นการถาม limit จาก `api.anthropic.com` ด้วย token ที่ Claude Code login ไว้ (ปิดได้ใน Settings)
 - เลือกธีมได้ใน Settings: System (ตามธีมของ Windows) / Light / Dark
-- ปักหมุด (pin) ให้หน้าต่างเปิดค้างไว้ และลากย้ายไปวางตรงไหนก็ได้ ตำแหน่งจะถูกจำไว้
+- ปักหมุด (pin) ให้หน้าต่างเปิดค้างไว้ และลากย้ายไปวางตรงไหนก็ได้ ตำแหน่งจะถูกจำไว้ (แค่คลิกหัวหน้าต่างเฉยๆ จะไม่ปักหมุด ต้องลากถึงจะปัก)
 - ติดตั้ง: ดาวน์โหลดไฟล์ `-setup.exe` จากหน้า Releases แล้วรัน ถ้าอยากให้เปิดเองตอนเปิดเครื่อง คลิกขวาที่ไอคอน → **Launch at startup**
-- ไม่อยากติดตั้ง: ดาวน์โหลดไฟล์ `_portable.exe` วางไว้โฟลเดอร์ไหนก็ได้ (หรือใน flash drive) แล้วดับเบิลคลิกได้เลย การตั้งค่าจะเก็บเป็นไฟล์ `tokenbar-config.json` ไว้ข้างๆ ตัวโปรแกรม ย้ายไปเครื่องอื่นก็ติดไปด้วย
+- ไม่อยากติดตั้ง: ดาวน์โหลดไฟล์ `_portable.exe` วางไว้โฟลเดอร์ไหนก็ได้ (หรือใน flash drive) แล้วดับเบิลคลิกได้เลย การตั้งค่าจะเก็บเป็นไฟล์ `tokenbar-config.json` ไว้ข้างๆ ตัวโปรแกรม ย้ายไปเครื่องอื่นก็ติดไปด้วย ถ้าย้ายไฟล์หลังจากเปิด **Launch at startup** ไว้แล้ว ให้เปิดใหม่อีกครั้ง
+- ตัวเลข "vs this time yesterday" เทียบกับเมื่อวาน ณ เวลาเดียวกัน (ไม่ใช่ทั้งวันของเมื่อวาน)
