@@ -23,6 +23,7 @@ const TABLE: &[(&str, Price)] = &[
     ("claude-mythos-5-1", Price::new(10.0, 50.0, 0.25)),
     ("claude-fable-5", Price::new(10.0, 50.0, 1.0)),
     ("claude-mythos-5", Price::new(10.0, 50.0, 1.0)),
+    ("claude-opus-5-5", Price::new(4.0, 20.0, 0.2)),
     ("claude-opus-5", Price::new(5.0, 25.0, 0.5)),
     ("claude-opus-4-8", Price::new(5.0, 25.0, 0.5)),
     ("claude-opus-4-7", Price::new(5.0, 25.0, 0.5)),
@@ -77,6 +78,8 @@ mod tests {
     fn longer_ids_match_before_their_prefix() {
         assert_eq!(lookup("claude-fable-5-1").unwrap().cache_read, 0.25);
         assert_eq!(lookup("claude-fable-5").unwrap().cache_read, 1.0);
+        assert_eq!(lookup("claude-opus-5-5").unwrap().input, 4.0);
+        assert_eq!(lookup("claude-opus-5").unwrap().input, 5.0);
         assert_eq!(lookup("claude-opus-4-8").unwrap().input, 5.0);
         assert_eq!(lookup("claude-opus-4-20250514").unwrap().input, 15.0);
         assert!(lookup("<synthetic>").is_none());
