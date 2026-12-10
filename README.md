@@ -23,7 +23,7 @@ Inspired by [TokenBar](https://github.com/Techit-Kakaew/token-bar) for macOS. Th
 - **30-day chart** – daily tokens with hover and keyboard navigation.
 - **By model and by project** – where the tokens went. Subagent and workflow runs count toward the project their session started in.
 - **Running session** – the model, project, context-window usage and cost of the Claude Code session that last updated its status line.
-- **Native feel** – Fluent-style flyout next to the tray (whichever edge the taskbar is on), rounded corners, light/dark following Windows or your pick, closes on focus loss or `Esc` unless pinned. A ~6 MB executable (~2 MB installer) that draws with the WebView2 runtime built into Windows.
+- **Native feel** – Fluent-style flyout next to the tray (whichever edge the taskbar is on), rounded corners, light/dark following Windows or your pick, closes on focus loss or `Esc` unless pinned. An ~8 MB executable (~3 MB installer) that draws with the WebView2 runtime built into Windows.
 - **Private** – no telemetry, no accounts, no cloud. The only network request goes to `api.anthropic.com`, and only if you leave that setting on.
 
 ## Install
