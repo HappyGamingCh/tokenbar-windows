@@ -148,6 +148,7 @@ export function LimitsCard({ view, status, now }: LimitsProps) {
   const stale = (w: Window | null) => !!w && (now / 1000 - (w.as_of || limits!.updated_at)) / 60 > STALE_MIN;
   const anyStale = !!limits && [limits.session, limits.weekly, limits.weekly_scoped, limits.spend].some(stale);
   const problem = anyStale ? apiProblem(view) : null;
+  const scopedLabel = `7-day · ${limits?.scoped_model ?? "premium models"}`;
   // The running-session strip only depends on the status line being recent.
   const session = status?.session && now / 1000 - status.updated_at < 3600 ? status.session : null;
   const family = session?.model ? modelFamily(session.model) : "other";
@@ -168,14 +169,22 @@ export function LimitsCard({ view, status, now }: LimitsProps) {
           <Info className="ink-3" />
           <span className="t-caption ink-2">{limitsHint(view)}</span>
         </div>
+      ) : limits?.no_session ? (
+        // No 5-hour window on this plan: its two weekly buckets make the pair.
+        <div className="gauge-pair">
+          <Gauge label="7-day" window={limits.weekly} kind="weekly" now={now} stale={stale(limits.weekly)} />
+          {limits.weekly_scoped && (
+            <Gauge label={scopedLabel} window={limits.weekly_scoped} kind="weekly" now={now} stale={stale(limits.weekly_scoped)} />
+          )}
+        </div>
       ) : (
         <div className="gauge-pair">
           <Gauge label="5-hour" window={limits?.session ?? null} kind="session" now={now} stale={stale(limits?.session ?? null)} skeleton={!view} />
           <Gauge label="7-day" window={limits?.weekly ?? null} kind="weekly" now={now} stale={stale(limits?.weekly ?? null)} skeleton={!view} />
         </div>
       )}
-      {limits?.weekly_scoped && (
-        <CompactRow label="7-day · premium models" window={limits.weekly_scoped} kind="weekly" now={now} stale={stale(limits.weekly_scoped)} />
+      {limits?.weekly_scoped && !limits.no_session && (
+        <CompactRow label={scopedLabel} window={limits.weekly_scoped} kind="weekly" now={now} stale={stale(limits.weekly_scoped)} />
       )}
       {limits?.spend && <CompactRow label="Spend limit" window={limits.spend} kind="spend" now={now} stale={stale(limits.spend)} />}
       {problem && (

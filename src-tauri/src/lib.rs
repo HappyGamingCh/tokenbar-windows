@@ -729,12 +729,9 @@ fn background(app: AppHandle, scanner: Arc<Mutex<Scanner>>, shared: Arc<Mutex<Sh
         // freshness or the DPI changes, and the tooltip only when its text
         // changes.
         if let Some(tray) = app.tray_by_id("main") {
-            let session = effective
-                .as_ref()
-                .and_then(|l| l.session.as_ref())
-                .filter(|w| w.is_current(now));
-            let pct = session.map(|w| w.used_percentage);
-            let stale = session.is_some_and(|w| now - w.as_of > STALE_SECS);
+            let ring = effective.as_ref().and_then(|l| l.ring(now));
+            let pct = ring.map(|w| w.used_percentage);
+            let stale = ring.is_some_and(|w| now - w.as_of > STALE_SECS);
             let icon_size = tray_icon_size(&app);
             let icon_key = (icon_size, pct.map(|p| p.round() as i64), stale);
             if last_icon != Some(icon_key) {

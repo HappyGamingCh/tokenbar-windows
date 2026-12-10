@@ -36,6 +36,10 @@ pub struct Limits {
     pub weekly_scoped: Option<Window>,
     /// Spend limit behind a gateway (statusline source only).
     pub spend: Option<Window>,
+    /// The plan has no 5-hour window at all, e.g. Ultra (api source only).
+    pub no_session: bool,
+    /// The model `weekly_scoped` is for, as the API names it, e.g. "Fable".
+    pub scoped_model: Option<String>,
 }
 
 impl Limits {
@@ -74,6 +78,17 @@ impl Limits {
         .into_iter()
         .filter_map(|(l, w)| w.as_ref().map(|w| (l, w)))
         .collect()
+    }
+
+    /// The window the tray ring shows: the 5-hour one, or the weekly one on
+    /// plans without a 5-hour window. None while it doesn't apply.
+    pub fn ring(&self, now: i64) -> Option<&Window> {
+        let w = if self.no_session {
+            &self.weekly
+        } else {
+            &self.session
+        };
+        w.as_ref().filter(|w| w.is_current(now))
     }
 
     /// Sets `updated_at`/`source` from the windows; None if there are none.
@@ -139,6 +154,8 @@ pub fn merge(api: Option<Limits>, status: Option<Limits>, now: i64) -> Option<Li
         weekly: pick(a.weekly, s.weekly, now),
         weekly_scoped: pick(a.weekly_scoped, s.weekly_scoped, now),
         spend: pick(a.spend, s.spend, now),
+        no_session: a.no_session,
+        scoped_model: a.scoped_model,
         ..Limits::default()
     }
     .finish()
@@ -231,10 +248,21 @@ pub fn fetch(now: i64, prev: Option<&Limits>) -> Result<Limits, FetchError> {
         })
     };
     let keep = |fresh: Option<Window>, old: Option<&Window>| fresh.or_else(|| old.cloned());
+    // A plan with a 5-hour window reports it even while it's idle (null
+    // reset time); a plan without one (e.g. Ultra) leaves it out entirely.
+    let no_session = body["five_hour"].is_null() && !entries.iter().any(|e| e["kind"] == "session");
+    let scoped_model = entries
+        .iter()
+        .find(|e| e["kind"] == "weekly_scoped")
+        .and_then(|e| e["scope"]["model"]["display_name"].as_str())
+        .map(str::to_string)
+        .or_else(|| prev.and_then(|p| p.scoped_model.clone()));
     let l = Limits {
         session: keep(find("session"), prev.and_then(|p| p.session.as_ref())),
         weekly: keep(find("weekly_all"), prev.and_then(|p| p.weekly.as_ref())),
         weekly_scoped: keep(find("weekly_scoped"), prev.and_then(|p| p.weekly_scoped.as_ref())),
+        no_session,
+        scoped_model,
         ..Limits::default()
     };
     // A well-formed answer with no dated window (nothing used lately) is
@@ -242,6 +270,7 @@ pub fn fetch(now: i64, prev: Option<&Limits>) -> Result<Limits, FetchError> {
     let empty = Limits {
         source: "api",
         updated_at: now,
+        no_session,
         ..Limits::default()
     };
     Ok(l.finish().unwrap_or(empty))
@@ -317,6 +346,29 @@ mod tests {
         let m = merge(api, status, now).unwrap();
         assert_eq!((m.updated_at, m.source), (now - 7200, "api"));
         assert_eq!(m.weekly.unwrap().used_percentage, 40.0);
+    }
+
+    #[test]
+    fn ring_shows_weekly_only_on_plans_without_a_5_hour_window() {
+        let now = 10_000;
+        let mut l = Limits {
+            session: w(30.0, now - 60, now - 3600, "api"),
+            weekly: w(75.0, now + 86400, now, "api"),
+            ..Limits::default()
+        };
+        // A plan with a 5-hour window: an idle one leaves the ring empty, as before.
+        assert!(l.ring(now).is_none());
+        l.session = w(30.0, now + 3600, now, "api");
+        assert_eq!(l.ring(now).unwrap().used_percentage, 30.0);
+        // No 5-hour window on the plan: the weekly one.
+        l.no_session = true;
+        assert_eq!(l.ring(now).unwrap().used_percentage, 75.0);
+        // The API's verdict survives merging in the status line.
+        let status = Limits {
+            weekly: w(76.0, now + 86400, now, "statusline"),
+            ..Limits::default()
+        };
+        assert!(merge(Some(l), Some(status), now).unwrap().no_session);
     }
 
     #[test]
