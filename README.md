@@ -2,7 +2,7 @@
 
 Claude Code token usage and plan rate limits, in the Windows system tray.
 
-The tray icon is a live ring of your 5-hour window. Click it for a Windows 11–style flyout with the 5-hour and weekly limits (with reset countdowns), today's tokens and API-equivalent cost, a 30-day chart, and a breakdown by model and project. Token counts are read from files Claude Code already keeps on your PC and stay there; the only network request is to `api.anthropic.com` for your plan limits, and you can turn that off.
+The tray icon is a live ring of your 5-hour window (or of the weekly one, on plans without a 5-hour limit such as Ultra). Click it for a Windows 11–style flyout with the 5-hour and weekly limits (with reset countdowns), today's tokens and API-equivalent cost, a 30-day chart, and a breakdown by model and project. Token counts are read from files Claude Code already keeps on your PC and stay there; the only network request is to `api.anthropic.com` for your plan limits, and you can turn that off.
 
 <p align="center">
   <img src="docs/light.png" alt="TokenBar popup, light theme" width="300">
@@ -15,7 +15,7 @@ Inspired by [TokenBar](https://github.com/Techit-Kakaew/token-bar) for macOS. Th
 ## Features
 
 - **Rate limits** – 5-hour, weekly and weekly-premium windows as percentages with "resets in…" countdowns. Amber at 80 %, red at 95 %, with an optional Windows notification.
-- **Live tray icon** – a ring gauge of the 5-hour window, colored by how close you are (it fades when the reading is over an hour old). Hover for a summary.
+- **Live tray icon** – a ring gauge of the 5-hour window (the weekly one on plans without a 5-hour limit, such as Ultra), colored by how close you are (it fades when the reading is over an hour old). Hover for a summary.
 
   <img src="docs/tray-ring.png" alt="Tray icon: no data, 23%, 67%, 91% on dark and light taskbars" width="288">
 
@@ -115,7 +115,7 @@ MIT — see [LICENSE](LICENSE).
 
 TokenBar for Windows แสดงจำนวน token ที่ใช้กับ Claude Code และ limit ของแพลนคุณไว้ใน system tray
 
-- ไอคอนใน tray เป็นวงแหวนแสดง % ของรอบ 5 ชั่วโมงแบบสด คลิกซ้ายเพื่อเปิดหน้าต่าง คลิกขวาเพื่อเปิดเมนู
+- ไอคอนใน tray เป็นวงแหวนแสดง % ของรอบ 5 ชั่วโมงแบบสด (แพลนที่ไม่มี limit 5 ชั่วโมง เช่น Ultra จะแสดงรอบรายสัปดาห์แทน) คลิกซ้ายเพื่อเปิดหน้าต่าง คลิกขวาเพื่อเปิดเมนู
 - ในหน้าต่างมี limit รอบ 5 ชั่วโมง / รายสัปดาห์ พร้อมเวลานับถอยหลังถึงรอบ reset, token วันนี้ / 7 วัน / 30 วัน / ทั้งหมด, ค่าใช้จ่ายเทียบเท่า API, กราฟ 30 วัน, แยกตาม model และ project
 - ข้อมูลทั้งหมดอ่านจากไฟล์ที่ Claude Code เก็บไว้ในเครื่องอยู่แล้ว ไม่ส่งอะไรออกไปที่อื่น ยกเว้นการถาม limit จาก `api.anthropic.com` ด้วย token ที่ Claude Code login ไว้ (ปิดได้ใน Settings)
 - เลือกธีมได้ใน Settings: System (ตามธีมของ Windows) / Light / Dark

@@ -40,6 +40,10 @@ export type Limits = {
   weekly: Window | null;
   weekly_scoped: Window | null;
   spend: Window | null;
+  /** The plan has no 5-hour window at all, e.g. Ultra. */
+  no_session?: boolean;
+  /** The model `weekly_scoped` is for, as the API names it, e.g. "Fable". */
+  scoped_model?: string | null;
 };
 export type ApiState = "ok" | "no_token" | "unauthorized" | "rate_limited" | "offline" | "disabled" | "pending";
 export type LimitsView = {

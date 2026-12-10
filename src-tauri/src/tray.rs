@@ -1,4 +1,5 @@
-//! The tray icon is a live ring gauge of the 5-hour rate-limit window.
+//! The tray icon is a live ring gauge of the 5-hour rate-limit window, or of
+//! the weekly one on plans without a 5-hour window (see `Limits::ring`).
 
 use std::f64::consts::TAU;
 

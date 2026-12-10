@@ -411,6 +411,10 @@ main.enter {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   column-gap: 16px;
 }
+/* No 5-hour window and no premium bucket: the weekly gauge on its own. */
+.gauge-pair > .gauge:only-child {
+  grid-column: 1 / -1;
+}
 .gauge-label {
   display: flex;
   align-items: center;
