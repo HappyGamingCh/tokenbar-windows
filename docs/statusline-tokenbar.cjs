@@ -83,7 +83,14 @@ function tokenbarHook(data) {
     };
     const tmp = `${out}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(payload));
-    fs.renameSync(tmp, out); // atomic: TokenBar never sees a half-written file
+    try {
+      fs.renameSync(tmp, out); // atomic: TokenBar never sees a half-written file
+    } catch (e) {
+      // Windows refuses the rename now and then (another session replacing
+      // the file at the same moment); don't leave the copy behind.
+      fs.rmSync(tmp, { force: true });
+      throw e;
+    }
   } catch (e) {
     // Never break the status line; leave a trace for debugging.
     process.stderr.write(`tokenbar hook: ${e && e.message}\n`);
